@@ -7,15 +7,15 @@ services:
     container_name: jellyfin-rewinded
     ports:
       - 3000:3000
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     environment:
-      JELLYFIN_SERVER_URL: ${JELLYFIN_SERVER_URL:-http://host.docker.internal:8096}
+      JELLYFIN_SERVER_URL: ${JELLYFIN_SERVER_URL:-}
       JELLYFIN_API_KEY: ${JELLYFIN_API_KEY:?Set JELLYFIN_API_KEY in your environment or .env file}
       JELLYFIN_REWIND_DATA_DIR: /app/data/rewind-reports
     volumes:
       - rewind-reports:/app/data
     restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
 volumes:
   rewind-reports:

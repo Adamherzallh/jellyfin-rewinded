@@ -78,6 +78,7 @@ async function proxy({
 
     if (isQuickConnect) {
       headers.set("Authorization", getApiKeyAuthorization());
+      if (method === "POST") headers.set("Origin", target.origin);
     } else if (audioToken && !authorization) {
       headers.set(
         "Authorization",
