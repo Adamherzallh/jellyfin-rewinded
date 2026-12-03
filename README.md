@@ -50,10 +50,6 @@ docker compose pull
 docker compose up -d
 ```
 
-GHCR package access follows its GitHub package visibility settings. Make the
-package public to pull without authentication, or sign in to `ghcr.io` on the
-host before pulling a private package.
-
 The key is required for server-side Playback Reporting and Quick Connect
 operations. Keep it private: do not put it in browser code or a `PUBLIC_`
 environment variable. The app listens on port 3000 by default.
