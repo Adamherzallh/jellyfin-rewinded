@@ -23,6 +23,12 @@
   let waitingForAuthorization = $state(false);
   let pollTimer: ReturnType<typeof setInterval> | undefined;
 
+  async function responseError(response: Response, action: string) {
+    const body = (await response.text()).trim();
+    const detail = body ? `: ${body.slice(0, 240)}` : "";
+    return new Error(`${action} (HTTP ${response.status})${detail}`);
+  }
+
   onMount(async () => {
     await jellyfin.load();
   });
@@ -75,7 +81,10 @@
         { headers: { Authorization: jellyfin.header ?? "" } },
       );
       if (!enabledResponse.ok) {
-        throw new Error("Could not check whether Quick Connect is enabled.");
+        throw await responseError(
+          enabledResponse,
+          "Could not check whether Quick Connect is enabled",
+        );
       }
 
       const enabled = await enabledResponse.json();
@@ -95,7 +104,10 @@
         },
       );
       if (!initiateResponse.ok) {
-        throw new Error("Could not initiate Quick Connect.");
+        throw await responseError(
+          initiateResponse,
+          "Could not initiate Quick Connect",
+        );
       }
 
       const request = (await initiateResponse.json()) as QuickConnectResult;
@@ -147,9 +159,11 @@
           body: JSON.stringify({ Secret: secret }),
         },
       );
-
       if (!response.ok) {
-        throw new Error("Quick Connect authorization was rejected.");
+        throw await responseError(
+          response,
+          "Quick Connect authorization was rejected",
+        );
       }
 
       const authentication = (await response.json()) as AuthenticationResult;

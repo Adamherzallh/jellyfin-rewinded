@@ -92,6 +92,11 @@ async function proxy({
       headers,
       body: method === "POST" ? await request.arrayBuffer() : undefined,
     });
+    if (!response.ok) {
+      console.warn(
+        `[Jellyfin proxy] Upstream ${method} ${path} returned ${response.status}`,
+      );
+    }
 
     const responseHeaders = new Headers();
     for (
