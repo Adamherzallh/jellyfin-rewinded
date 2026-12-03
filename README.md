@@ -63,7 +63,7 @@ Jellyfin's built-in statistics and playback history are horrible, so
 installing and configuring the Playback Reporting plugin will improve the
 results.
 
-## Contributing
+## Disclaimer
 
 This is an AI assisted fork, sadly I don't have much time currently.
 I do review all code that the AI writes. This fork is still heavily W.I.P.
