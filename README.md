@@ -57,6 +57,12 @@ The key is required for server-side Playback Reporting and Quick Connect
 operations. Keep it private: do not put it in browser code or a `PUBLIC_`
 environment variable. The app listens on port 3000 by default.
 
+Slide visibility is controlled by `rewind-features.json` beside the Compose
+file. Edit its boolean values and refresh the report to apply changes. The
+skipped-track slides are disabled by default; set `leastSkippedTracks` or
+`mostSkippedTracks` to `true` to enable either one. Custom Compose deployments
+should mount this file at `/app/rewind-features.json`.
+
 ## Saved reports and privacy
 
 Rewinded automatically saves reports on the server, separated by Jellyfin user
