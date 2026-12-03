@@ -3,13 +3,17 @@ name: Build Docker Image
 on:
   push:
     branches:
-      - "**"
+      - main
     tags:
       - "*.*.*"
+  pull_request:
 
 jobs:
   docker:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Docker meta
         id: meta
@@ -21,15 +25,17 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: |
-            ghcr.io/${{ github.repository }}
+            ghcr.io/kaufko/jellyfin-rewinded
           tags: |
             type=ref,event=branch
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
             type=sha
+            type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Login to GHCR
+        if: github.event_name != 'pull_request' && github.repository == 'Kaufko/jellyfin-rewinded'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -48,8 +54,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          push: true
+          push: ${{ github.event_name != 'pull_request' && github.repository == 'Kaufko/jellyfin-rewinded' }}
           build-args: |
             VITE_COMMIT_HASH=${{ github.sha }}
-            VITE_SHOW_PLACEHOLDER=true
-            VITE_TARGET_YEAR=2024
+            VITE_SHOW_PLACEHOLDER=false
