@@ -6,7 +6,7 @@ services:
       dockerfile: Dockerfile
     container_name: jellyfin-rewinded
     ports:
-      - 3000:3000
+      - 15980:3000
     environment:
       ORIGIN: ${ORIGIN:?Set ORIGIN in your environment or .env file}
       JELLYFIN_SERVER_URL: ${JELLYFIN_SERVER_URL:-}

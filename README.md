@@ -38,7 +38,7 @@ docker compose up --build
 
 Set `ORIGIN` to the exact browser-facing origin when deploying behind a reverse
 proxy or when the public URL differs from the request host seen by the app. For
-example, use `ORIGIN=http://10.10.10.32:15980` for that HTTP address, or the
+example, use `ORIGIN=http://10.0.0.64:15980` for that HTTP address, or the
 public HTTPS URL when TLS is terminated by a reverse proxy. The Docker Compose
 file passes `ORIGIN` through to SvelteKit's Node server for CSRF validation.
 
