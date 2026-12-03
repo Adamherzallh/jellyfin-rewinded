@@ -3,7 +3,7 @@
   import { onMount } from "svelte";
   import { showPlaying } from "$lib/utility/other";
   import type { FeatureProps } from "$lib/types";
-  import { showAsNumber } from "$lib/utility/format";
+  import { formatArtists, showAsNumber } from "$lib/utility/format";
   import {
     loadImage,
     loadTracksForGroup,
@@ -16,6 +16,9 @@
     extraFeatures,
     fadeToNextTrack,
   }: FeatureProps = $props();
+  let currentlyPlaying: { title: string; artists: string } | null = $state(
+    null,
+  );
 
   // plays a random track from the top 5 artists (excluding the top artist)
   async function playTopArtists() {
@@ -31,6 +34,10 @@
     let randomTrack = artistsTracks[randomTrackId];
     console.log(`randomTrack:`, randomTrack);
 
+    currentlyPlaying = {
+      title: randomTrack.Name,
+      artists: formatArtists(randomTrack.Artists),
+    };
     fadeToNextTrack({ id: randomTrack.Id });
   }
 
@@ -137,6 +144,17 @@
       </li>
     {/each}
   </ol>
+  {#if currentlyPlaying}
+    <div
+      class="absolute bottom-4 left-4 right-4 z-20 mx-auto max-w-lg rounded-2xl border border-white/10 bg-black/75 px-4 py-3 text-white shadow-xl backdrop-blur-md"
+    >
+      <div class="text-xs font-semibold uppercase tracking-wider text-white/60">
+        Now playing
+      </div>
+      <div class="truncate font-semibold">{currentlyPlaying.title}</div>
+      <div class="truncate text-sm text-white/70">{currentlyPlaying.artists}</div>
+    </div>
+  {/if}
 </div>
 <!-- continue as simple list -->
 <ol
