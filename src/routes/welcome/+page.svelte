@@ -35,7 +35,7 @@
       class="text-[#00A4DC] underline hover:text-[#0085B2]"
       href="https://github.com/Chaphasilor/jellyfin-rewind/issues"
       target="_blank"
-      on:click|stopPropagation={() => {}}
+      onclick={(event) => event.stopPropagation()}
     >code on GitHub</a>!
   </p>
 
@@ -43,17 +43,12 @@
     <p class="mb-4">
       You are currently logged in to<br />
       <strong class="font-mono">{jellyfin.baseurl}</strong><br />as<br />
-      <strong>{jellyfin.targetUser?.name ?? jellyfin.user?.name}</strong>.
+      <strong>{jellyfin.user?.name}</strong>.
     </p>
     <!-- svelte-ignore event_directive_deprecated -->
     <button
       class="px-7 py-3 rounded-2xl text-[1.4rem] bg-[#00A4DC] hover:bg-[#0085B2] text-white font-semibold flex flex-row gap-4 items-center mx-auto"
-      on:click={async () => {
-        if (!jellyfin.user?.isAdmin) {
-          goto("/adminLogin");
-          return;
-        }
-
+      onclick={async () => {
         playbackReportingInspectionResult.set(
           await checkPlaybackReportingSetup(),
         );
@@ -71,13 +66,13 @@
         }
       }}
     >
-      Continue as {jellyfin.targetUser?.name ?? jellyfin.user?.name}
+      Continue as {jellyfin.user?.name}
     </button>
 
     <!-- svelte-ignore event_directive_deprecated -->
     <button
       class="px-4 py-2 rounded-xl border-2 border-red-400 hover:bg-red-500 dark:border-red-600 dark:hover:bg-red-700 font-medium mt-12 flex flex-row gap-3 items-center mx-auto text-red-500 hover:text-white"
-      on:click={async () => {
+      onclick={async () => {
         await jellyfin.terminateSession();
         loggedIn = false;
         //TODO await deleteRewind()
@@ -87,11 +82,19 @@
       <LogoutOrInIcon />
     </button>
   {:else}
-    <button
-      class="px-7 py-3 rounded-2xl text-[1.4rem] bg-[#00A4DC] hover:bg-[#0085B2] text-white font-semibold flex flex-row gap-4 items-center mx-auto"
-      on:click={() => goto("/login")}
-    >
-      Proceed to Login
-    </button>
+    <div class="flex flex-col items-center gap-3">
+      <button
+        class="px-7 py-3 rounded-2xl text-[1.4rem] bg-[#00A4DC] hover:bg-[#0085B2] text-white font-semibold flex flex-row gap-4 items-center mx-auto"
+        onclick={() => goto("/login")}
+      >
+        Proceed to Login
+      </button>
+      <button
+        class="px-5 py-2 rounded-xl text-lg border-2 border-[#00A4DC] text-[#00A4DC] hover:bg-[#00A4DC] hover:text-white font-semibold flex flex-row gap-3 items-center mx-auto"
+        onclick={() => goto("/quickConnect")}
+      >
+        Quick Login
+      </button>
+    </div>
   {/if}
 </div>

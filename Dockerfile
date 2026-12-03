@@ -1,23 +1,21 @@
-# make build
-FROM denoland/deno:latest AS build
+FROM node:22-alpine AS build
 
 WORKDIR /app
+COPY package*.json ./
+RUN npm ci
 COPY . .
 
-RUN deno install --allow-scripts
-
-# configure variables and their default values
 ARG VITE_COMMIT_HASH=unknown VITE_TARGET_YEAR=2025 VITE_SHOW_PLACEHOLDER=false
-# allow overwriting them at build time
 ENV VITE_COMMIT_HASH=$VITE_COMMIT_HASH VITE_TARGET_YEAR=$VITE_TARGET_YEAR VITE_SHOW_PLACEHOLDER=$VITE_SHOW_PLACEHOLDER
+RUN npm run build
 
-RUN deno task build
-
-
-# host
-FROM nginx:alpine
-# this image is used to serve the static files, without any nodejs dependency
-# change default nginx config to serve our built files in SPA mode
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
-# nginx defaults to port 80
+FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
+COPY --from=build /app/build ./build
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/package.json ./package.json
+RUN mkdir -p /app/data/rewind-reports && chown -R node:node /app/data
+USER node
+EXPOSE 3000
+CMD ["node", "build"]

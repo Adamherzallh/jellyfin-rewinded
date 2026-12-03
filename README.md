@@ -2,75 +2,37 @@
 
 # Jellyfin Rewind
 
-## Welcome to Jellyfin Rewind 2025
+## Welcome to Jellyfin Rewind
 
 <!-- > [!IMPORTANT]
 > Jellyfin Rewind 2025 **will launch on December 31st 2025** (2025-12-31)!
 > If you want to be notified when it's time to review your listening habits of this year, **subscribe to release updates** by `watch`ing this repository.
 > See you then! - Chaphasilor -->
 
-### How to use
+### Self-hosting
 
-Because Jellyfin Rewind is web-based and (for now at least) not available as a
-plugin, it might be a bit tricky to get your browser to communicate with your
-Jellyfin server. The problem is that browsers won't allow "insecure" requests
-(HTTP) from a "secure" website (HTTP**S**), or requests from a non-private
-context (website not within your network) to a private context (Jellyfin server
-accessed over a local IP address within your network).\
-So make sure you're not using a local IP address (starts with `192.168.`) or
-mDNS hostname (something like `jellyfin.local`). If you use something like
-Tailscale as your VPN, you could use your server's Tailscale IP address.
+The app connects to the configured Jellyfin server at `https://audio.kaufko.eu`.
+Users sign in with their own Jellyfin accounts; administrator access is not
+required. The server-side app uses a private Jellyfin API key only for
+Playback Reporting plugin operations.
 
-If you're unsure what your Jellyfin server is using, but your Jellyfin server is
-accessible over the internet, simply use the first link (http)!\
-If that doesn't work, or your server **is NOT** accessible over the internet,
-you could self-host the Jellyfin Rewind website on your local network, for
-example on the same server that is running Jellyfin. For that, check out the
-[GitHub releases page](https://github.com/Chaphasilor/jellyfin-rewind/releases)
-and either download the zip-archive or use the provided Docker image. The
-zip-archive will need to be extracted into a folder that is served by a web
-server, like Apache or Nginx. The Docker image will need a to have port 80
-exposed instead.
+To run with Docker Compose, create a `.env` file and set `JELLYFIN_API_KEY` to
+a Jellyfin API key, then run `docker compose up --build`.
+Keep the key private: it must only be configured as a server environment
+variable, never in a `PUBLIC_` variable or browser code. The app listens on
+port 3000 by default. Docker Compose keeps generated reports in its persistent
+`rewind-reports` volume; back up that volume if you want to preserve them.
 
 ### Links
 
-**Local Network / Self-Hosting**
+### Rewind report storage
 
-If your Jellyfin server is only accessible on your local network, you will need
-to self-host Jellyfin Rewind so that it's also accessible on your local network.
-Otherwise your browser will block the connection.\
-To do this, check out the
-[GitHub releases page](https://github.com/Chaphasilor/jellyfin-rewind/releases)
-and either download the zip-archive or use the
-[provided Docker image here](https://hub.docker.com/r/chaphasilor/jellyfin-rewind/tags).
-The zip-archive will need to be extracted into a folder that is served by a web
-server, like Apache or Nginx. The Docker image will need a to have port 80
-exposed instead.
-
-**HTTP** (works for both http and https Jellyfin servers, as long as they are
-accessible over the internet):
-
-_Make sure your browser shows "insecure" / no lock at the top after opening the
-link, otherwise connecting to your HTTP-only Jellyfin server might not work!_
-
-<http://jellyfin-rewind-http.chaphasilor.xyz>
-
-**HTTPS** (**only use this if your Jellyfin server has an https connection and
-is accessible over the internet**, this is the best experience):
-
-<https://jellyfin-rewind.netlify.app>
-
-### Download your Rewind report!
-
-**Please, please, please download your Rewind report at the end!**
-
-Jellyfin's statistics aren't very exhaustive, and any additional data could help
-offer you more insights during next year's Rewind! Especially if you don't have
-the _Playback Reporting_ plugin installed, this year's Rewind report might come
-in very handy, so keep it safe!
-
-If something doesn't work and you can't download the data, I'll be happy to help
-you resolve the issue.
+Reports are saved on the server per Jellyfin user and year. Regenerating a
+report replaces that user's report for the same year, while reports from other
+years remain separate. The previous year's saved report is loaded automatically
+to enable year-over-year comparisons. For Docker deployments, these reports are
+stored in the persistent `rewind-reports` volume. Reports contain personal
+listening data, so keep the volume private and back it up securely.
 
 ### How does it work?
 
@@ -79,8 +41,11 @@ Essentially, Jellyfin Rewind loads most of the information about your music from
 your Jellyfin server, processes it on your device, aggregates some nice
 statistics, and then shows the result to you!
 
-Your data never leaves your device; it's very similar to using the Jellyfin app
-on your phone.
+Your personal Jellyfin login is used for your library requests. Playback
+Reporting queries and optional offline-play imports go through the app's
+server-side API; the shared Jellyfin API key stays private on that server.
+Offline imports are associated with the signed-in Jellyfin user, and the app
+does not keep a separate user database.
 
 Sadly the build in statistics of Jellyfin are pretty lackluster as of now, even
 with the _Playback Reporting_ plugin, so that _a lot_ of data has to be

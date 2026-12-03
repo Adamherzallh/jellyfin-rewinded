@@ -1,4 +1,4 @@
-import { endSql as endExclusiveSql, startSql, year } from "$lib/globals.ts";
+import { year } from "$lib/globals.ts";
 import type {
   JellyfinResponse_SystemInfoPublic,
   JellyfinResponse_UsersAuthenticateByName,
@@ -7,18 +7,43 @@ import type {
   User,
 } from "$lib/types.ts";
 import { logAndReturn } from "$lib/utility/logging.ts";
-import { stringToUrl } from "$lib/utility/other.ts";
+import { dev } from "$app/env";
+import { JELLYFIN_SERVER_URL } from "$lib/jellyfin/constants.ts";
+
+function describeEndpoint(endpoint: string) {
+  const url = new URL(endpoint, "https://jellyfin-rewind.invalid");
+  for (const key of ["api_key", "token", "password", "secret"]) {
+    if (url.searchParams.has(key)) {
+      url.searchParams.set(key, "[redacted]");
+    }
+  }
+  const host = url.host === "jellyfin-rewind.invalid" ? "" : `${url.host}`;
+  return `${host}${url.pathname}${url.search}`;
+}
+
+function describeResponse(data: unknown) {
+  if (!data || typeof data !== "object") return String(data);
+
+  const response = data as Record<string, unknown>;
+  if (Array.isArray(response.Items)) {
+    return `Items: ${response.Items.length}`;
+  }
+  if (Array.isArray(response.results)) {
+    return `results: ${response.results.length} rows, columns: ${
+      Array.isArray(response.colums) ? response.colums.length : "unknown"
+    }`;
+  }
+  return `keys: ${Object.keys(response).join(", ")}`;
+}
 
 class Jellyfin {
   token?: string;
-  targetUserToken?: string;
-  baseurl?: string;
+  baseurl = JELLYFIN_SERVER_URL;
   user?: User;
-  targetUser?: User;
   header?: string;
 
   get userId() {
-    return this.targetUser?.id ?? this.user?.id;
+    return this.user?.id;
   }
 
   constructor() {
@@ -26,14 +51,12 @@ class Jellyfin {
     this.load();
   }
 
-  async connectToURL(url: string): Promise<Result<undefined>> {
-    const url_ = stringToUrl(url);
-    if (!url_.success) return url_; // invalid URL
-    console.log(`url:`, url);
+  apiUrl(route: string) {
+    return `/api/jellyfin/${route.replace(/^\/+/, "")}`;
+  }
 
-    this.baseurl = url_.data!.toString().replace(/\/+$/, "");
-    console.log(`connectToURL baseUrl:`, this.baseurl);
-
+  async connect(): Promise<Result<undefined>> {
+    this.baseurl = JELLYFIN_SERVER_URL;
     const ping = await this.pingServer();
     if (!ping.success) return ping; // invalid Server
 
@@ -65,31 +88,52 @@ class Jellyfin {
       };
     }
 
-    return logAndReturn(
-      "getData",
-      (await fetch(`${this.baseurl}/${route}`, {
+    const endpoint = this.apiUrl(route);
+    const startedAt = performance.now();
+    if (dev) console.info(`[Jellyfin API] GET ${describeEndpoint(endpoint)}`);
+
+    try {
+      const response = await fetch(endpoint, {
         headers: {
           Authorization: this.header ?? "",
         },
-      })
-        .then(async (response) => {
-          if (response.status != 200) {
-            return {
-              success: false,
-              reason:
-                `Server didnt respond with code 200 but instead with ${response.status}: ${response.statusText}`,
-            };
-          }
-          return {
-            success: true,
-            data: await response.json(),
-          };
-        })
-        .catch((err) => ({
-          success: false,
-          reason: err,
-        }))) as Result<Response>,
-    );
+      });
+      if (response.status != 200) {
+        const reason =
+          `Server didn't respond with code 200 but instead with ${response.status}: ${response.statusText}`;
+        if (dev) {
+          console.warn(
+            `[Jellyfin API] GET ${describeEndpoint(endpoint)} failed (${response.status}) after ${
+              Math.round(performance.now() - startedAt)
+            }ms: ${reason}`,
+          );
+        }
+        return { success: false, reason };
+      }
+
+      const data = await response.json() as object;
+      if (dev) {
+        console.info(
+          `[Jellyfin API] GET ${describeEndpoint(endpoint)} -> 200 (${
+            Math.round(performance.now() - startedAt)
+          }ms, ${describeResponse(data)})`,
+        );
+      }
+      return { success: true, data };
+    } catch (error) {
+      if (dev) {
+        console.error(
+          `[Jellyfin API] GET ${describeEndpoint(endpoint)} failed after ${
+            Math.round(performance.now() - startedAt)
+          }ms`,
+          error,
+        );
+      }
+      return {
+        success: false,
+        reason: error instanceof Error ? error.message : String(error),
+      };
+    }
   }
 
   async fetchData(route: string, data: object): Promise<Result<any>> {
@@ -100,42 +144,77 @@ class Jellyfin {
       };
     }
 
-    return logAndReturn(
-      "fetchData",
-      (await fetch(`${this.baseurl}/${route}`, {
+    const endpoint = this.apiUrl(route);
+    const startedAt = performance.now();
+    if (dev) {
+      console.info(
+        `[Jellyfin API] POST ${describeEndpoint(endpoint)}${
+          "CustomQueryString" in data &&
+            typeof data.CustomQueryString === "string" &&
+            data.CustomQueryString.trimStart().toUpperCase().startsWith("SELECT")
+            ? `\n  SQL: ${data.CustomQueryString}`
+            : ""
+        }`,
+      );
+    }
+
+    try {
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: {
           Authorization: this.header ?? "",
           "Content-Type": "application/json",
         },
         body: JSON.stringify(data),
-      })
-        .then(async (response) => {
-          if (response.status == 401) {
-            return {
-              success: false,
-              reason:
-                "Authentication Failed. Token expired? You might need to login again.",
-            };
-          }
-          if (response.status != 200) {
-            return {
-              success: false,
-              reason:
-                `Server didn't respond with code 200 but instead with ${response.status}: ${await response
-                  .text()}`,
-            };
-          }
-          return {
-            success: true,
-            data: await response.json(),
-          };
-        })
-        .catch((err) => ({
-          success: false,
-          reason: err,
-        }))) as Result<any>,
-    );
+      });
+      if (response.status == 401) {
+        const reason =
+          "Authentication Failed. Token expired? You might need to login again.";
+        if (dev) {
+          console.warn(
+            `[Jellyfin API] POST ${describeEndpoint(endpoint)} -> 401 (${
+              Math.round(performance.now() - startedAt)
+            }ms): ${reason}`,
+          );
+        }
+        return { success: false, reason };
+      }
+      if (response.status != 200) {
+        const reason =
+          `Server didn't respond with code 200 but instead with ${response.status}: ${await response.text()}`;
+        if (dev) {
+          console.warn(
+            `[Jellyfin API] POST ${describeEndpoint(endpoint)} failed (${
+              response.status
+            }) after ${Math.round(performance.now() - startedAt)}ms: ${reason}`,
+          );
+        }
+        return { success: false, reason };
+      }
+
+      const responseData = await response.json();
+      if (dev) {
+        console.info(
+          `[Jellyfin API] POST ${describeEndpoint(endpoint)} -> 200 (${
+            Math.round(performance.now() - startedAt)
+          }ms, ${describeResponse(responseData)})`,
+        );
+      }
+      return { success: true, data: responseData };
+    } catch (error) {
+      if (dev) {
+        console.error(
+          `[Jellyfin API] POST ${describeEndpoint(endpoint)} failed after ${
+            Math.round(performance.now() - startedAt)
+          }ms`,
+          error,
+        );
+      }
+      return {
+        success: false,
+        reason: error instanceof Error ? error.message : String(error),
+      };
+    }
   }
 
   async pingServer(): Promise<Result<JellyfinResponse_SystemInfoPublic>> {
@@ -211,64 +290,6 @@ class Jellyfin {
     return logAndReturn("userLogin", { success: true });
   }
 
-  async adminUserLogin(
-    Username: string,
-    Pw: string,
-  ): Promise<Result<undefined>> {
-    // move existing login to target user
-    this.targetUserToken = this.token;
-    this.targetUser = this.user;
-
-    // now login as admin
-    const auth = (await this.fetchData("Users/AuthenticateByName", {
-      Username,
-      Pw,
-    })) as Result<JellyfinResponse_UsersAuthenticateByName>;
-
-    if (!auth.success) {
-      return logAndReturn("userLogin", auth);
-    }
-
-    this.token = auth.data.AccessToken;
-    this.user = {
-      id: auth.data.User.Id,
-      name: auth.data.User.Name,
-      isAdmin: auth.data.User.Policy.IsAdministrator,
-      PrimaryImageTag: auth.data.User.PrimaryImageTag,
-    };
-
-    this.updateHeader();
-    this.saveToLocalStorage();
-
-    return logAndReturn("userLogin", { success: true });
-  }
-
-  async targetUserTokenLogin(token: string): Promise<Result<undefined>> {
-    this.targetUserToken = token;
-    this.updateHeader(this.targetUserToken);
-
-    const auth = (await this.getData(
-      "Users/Me",
-    )) as Result<JellyfinResponse_UsersMe>;
-
-    if (!auth.success) {
-      this.targetUserToken = undefined; // revert token
-      this.updateHeader(); // revert header
-      return logAndReturn("tokenLogin", auth);
-    }
-
-    this.targetUser = {
-      id: auth.data.Id,
-      name: auth.data.Name,
-      isAdmin: auth.data.Policy.IsAdministrator,
-      PrimaryImageTag: auth.data.PrimaryImageTag,
-    };
-
-    this.updateHeader(); // revert header to default token (admin user token)
-    this.saveToLocalStorage();
-
-    return logAndReturn("tokenLogin", { success: true });
-  }
   async tokenLogin(token: string): Promise<Result<undefined>> {
     const tmpToken = this.token;
     this.token = token; // temporary change token
@@ -304,23 +325,10 @@ class Jellyfin {
     //     reason: "Storing a session without a token is unnecessary",
     //   });
     // }
-    const oldSession = localStorage.getItem("session");
-    let oldToken: string | undefined;
-    let oldUrl: string | undefined;
-    let oldTargetUserToken: string | undefined;
-    if (oldSession) {
-      const { token, url, targetUserToken } = JSON.parse(oldSession);
-      oldToken = token;
-      oldUrl = url;
-      oldTargetUserToken = targetUserToken;
-    }
-
     localStorage.setItem(
       "session",
       JSON.stringify({
-        token: this.token ?? oldToken,
-        url: this.baseurl ?? oldUrl,
-        targetUserToken: this.targetUserToken ?? oldTargetUserToken,
+        token: this.token,
       }),
     );
     return logAndReturn("save", { success: true });
@@ -334,122 +342,60 @@ class Jellyfin {
         reason: "No session stored",
       });
     }
-    const { token, url, targetUserToken } = JSON.parse(storedData);
-    const connection = await this.connectToURL(url);
+    const { token, targetUserToken } = JSON.parse(storedData);
+    const connection = await this.connect();
     if (!connection.success) {
       return logAndReturn("load", connection);
     }
-    await this.tokenLogin(token);
-    await this.targetUserTokenLogin(targetUserToken);
+    await this.tokenLogin(targetUserToken ?? token);
   }
 
   terminateSession() {
     delete this.token;
-    delete this.baseurl;
     delete this.user;
     delete this.header;
     localStorage.removeItem("session");
     logAndReturn("terminate", "jellyfin object reset");
   }
 
-  async queryPlaybackReporting<
-    O extends {
-      conditions: string[];
-      groupBy: string | false;
-      orderBy: string | false;
-      ascending: boolean;
-      limit: number | false;
-      toInt: string[];
-      toDate: string[];
-    },
-  >(options?: Partial<O>): Promise<Result<object[]>> {
-    const headers = [
-      "rowid",
-      "ItemId",
-      "ItemName",
-      "DateCreated",
-      "PlayDuration",
-      "DeviceName",
-      "ClientName",
-      "PlaybackMethod",
-    ];
-
-    // have default values and overwrite them
-    const modifiers = Object.assign(
-      {
-        conditions: [],
-        groupBy: false,
-        orderBy: false,
-        ascending: false,
-        limit: false,
-        toInt: ["PlayDuration"],
-        toDate: ["DateCreated"],
+  async queryPlaybackReporting(): Promise<Result<object[]>> {
+    const response = await fetch("/api/playback-reporting/query", {
+      method: "POST",
+      headers: {
+        Authorization: this.header ?? "",
+        "Content-Type": "application/json",
       },
-      options,
-    ) as unknown as O;
+      body: JSON.stringify({ year }),
+    });
 
-    // always limit to Date, User and Audio
-    modifiers.conditions.push(
-      `DateCreated >= '${startSql}'`,
-      `DateCreated < '${endExclusiveSql}'`,
-      `UserId = '${this.userId}'`,
-      `ItemType='Audio'`,
-      // `PlayDuration > 0`, actually, we want to be able to tell how many tracks were completely skipped, including within one second
-    );
-
-    // make sql query
-    let query = `SELECT ${headers.join(", ")} FROM PlaybackActivity`;
-    query += ` WHERE ${modifiers.conditions.join(" AND ")}`;
-    query += modifiers.groupBy ? ` GROUP BY ${modifiers.groupBy}` : "";
-    query += modifiers.orderBy ? ` ORDER BY ${modifiers.orderBy}` : "";
-    query += modifiers.orderBy ? modifiers.ascending ? " ASC" : " DESC" : "";
-    query += modifiers.limit ? ` LIMIT ${modifiers.limit}` : "";
-
-    logAndReturn("query Playback Reporting", query);
-
-    const path = `user_usage_stats/submit_custom_query?stamp=${Date.now()}`;
-    const body = { CustomQueryString: query };
-    const resultData = (await this.fetchData(path, body)) as Result<{
-      colums: string[]; //!!! the plugin returns the data with a typo
-      results: string[];
-      message: "";
-    }>;
-
-    if (!resultData.success) {
-      return logAndReturn("query Playback Reporting", resultData);
-    }
-
-    const data = resultData.data;
-    // message usually mean an error has occurred
-    if (data.message != "") {
+    if (!response.ok) {
+      const body: unknown = await response.json();
+      const message = body && typeof body === "object" && "error" in body &&
+          typeof body.error === "string"
+        ? body.error
+        : `Playback Reporting query failed (${response.status}).`;
       return logAndReturn("query Playback Reporting", {
         success: false,
-        reason: data.message,
+        reason: message,
       });
     }
 
-    const { colums: columns, results } = data;
+    const rows: unknown = await response.json();
+    if (!Array.isArray(rows)) {
+      return logAndReturn("query Playback Reporting", {
+        success: false,
+        reason: "Playback Reporting returned an invalid response.",
+      });
+    }
 
-    const mapped = results.map((row) => {
-      const item = {};
-      for (let i = 0; i < columns.length; i++) {
-        const column = columns[i];
-
-        const cell = row[i];
-        const value = modifiers.toInt.includes(column)
-          ? Number(cell)
-          : modifiers.toDate.includes(column)
-          ? new Date(cell.replace(" ", "T") + "Z") //!!! the plugin doesn't return proper ISO strings, so JavaScript assumes local time when parsing
-          : cell;
-        // @ts-ignore
-        item[column] = value;
-      }
-      return item;
-    });
-
+    if (dev) {
+      console.info(
+        `[Playback Reporting] Received ${rows.length} play rows for ${year}`,
+      );
+    }
     return logAndReturn("query Playback Reporting", {
       success: true,
-      data: mapped,
+      data: rows as object[],
     });
   }
 }

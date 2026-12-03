@@ -19,7 +19,7 @@ import { oldReport, playbackReportingAvailable, year } from "$lib/globals.ts";
 import Jellyfin from "$lib/jellyfin/index.ts";
 import { getFeatureDelta } from "./oldReportDelta.ts";
 import { logAndReturn } from "./logging.ts";
-import { version } from "$app/environment";
+import { version } from "$app/env";
 import { getCurrentWritableValue } from "./other.ts";
 
 export async function processingResultToRewindReport(
@@ -460,8 +460,8 @@ export async function processingResultToRewindReport(
   }
 
   const userInfo = {
-    id: Jellyfin.targetUser?.id ?? Jellyfin.user?.id!,
-    name: Jellyfin.targetUser?.name ?? Jellyfin.user?.name!,
+    id: Jellyfin.user?.id!,
+    name: Jellyfin.user?.name!,
   };
 
   const totalTracksLength = result.tracksCache.entries.reduce(

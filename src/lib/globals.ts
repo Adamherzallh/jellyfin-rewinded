@@ -9,7 +9,7 @@ import type {
 } from "./types.ts";
 import { Progress } from "./utility/Progress.ts";
 
-export const year = 2025;
+export const year = new Date().getFullYear();
 export const start = new Date(year, 0, 1);
 export const end = new Date(year + 1, 0, 1);
 export const startSql = formatDateToSql(start);
@@ -27,6 +27,7 @@ export const generatingProgress = new Progress(
 export const playbackReportingAvailable = writable<boolean>(true);
 export const processingResult = writable<ProcessingResults>();
 export const rewindReport = writable<RewindReport>();
+export const rewindReportSaveError = writable<string | undefined>();
 export const oldReport = writable<FullRewindReport | LightRewindReport>();
 
 export const isAccuracyDisclaimerOpen = writable(false);

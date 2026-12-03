@@ -1,8 +1,5 @@
 <script lang="ts">
-  import { dev } from "$app/environment";
   import { goto } from "$app/navigation";
-  import CheckmarkIcon from "$lib/components/icons/CheckmarkIcon.svelte";
-  import CloseIcon from "$lib/components/icons/CloseIcon.svelte";
   import ForwardsArrowIcon from "$lib/components/icons/ForwardsArrowIcon.svelte";
   import JellyfinRewindLogo from "$lib/components/JellyfinRewindLogo.svelte";
   import Modal from "$lib/components/Modal.svelte";
@@ -12,7 +9,6 @@
   import { checkPlaybackReportingSetup } from "$lib/utility/jellyfin-helper";
   import { onMount } from "svelte";
 
-  let serverUrl: string = $state("");
   let userName: string = $state("");
   let userPassword: string = $state("");
   let connectionHelpOpen = $state(false);
@@ -33,102 +29,58 @@
     }
   }
 
-  //TODO offer logging into an admin account to get playback reporting data somehow?
-  // maybe with a token, second login, or just by prompting the user during login?
-  // but then again, it should be possible for people to use a regular account for listening, log in with that account, and still get the playback reporting data. so a secondary admin login is needed for that
-
-  // only when devin' attempt an auto login
-  if (dev) {
-    import("$env/static/public").then(async (i) => {
-      serverUrl = i.PUBLIC_JELLYFIN_SERVER_URL;
-      userName = i.PUBLIC_JELLYFIN_USERNAME;
-      userPassword = i.PUBLIC_JELLYFIN_PASSWORD;
-      if (!serverUrl || !userName || !userPassword) return;
-      await pingServer();
-      await authenticate();
-      if (jellyfin.user?.isAdmin) {
-        proceed();
-      } else {
-        goto("/adminLogin");
-      }
-    });
-  }
-
   let error: string | undefined = $state(undefined);
   let serverValid: boolean = $state(false);
   let loginValid: boolean = $state(false);
-  let connectingToServer = $state(false);
   let loggingIn = $state(false);
 
   async function pingServer() {
-    connectingToServer = true;
-    const ping = await jellyfin.connectToURL(serverUrl);
+    const ping = await jellyfin.connect();
     serverValid = ping.success;
-    connectingToServer = false;
     if (ping.success) {
       error = undefined;
-    } else {
-      error = ping.reason;
-      throw ping.reason;
+      return true;
     }
+    error = String(ping.reason);
+    return false;
   }
 
   async function authenticate() {
     loggingIn = true;
-    await pingServer();
-    if (error != undefined) return;
-    // log out to reset target user
-    await jellyfin.terminateSession();
-    // set server url again in case it was reset during logout
-    await jellyfin.connectToURL(serverUrl);
-    const auth = await jellyfin.userLogin(userName, userPassword);
-    loginValid = auth.success;
-    loggingIn = false;
-    if (auth.success) {
+    loginValid = false;
+    try {
+      if (!await pingServer()) return;
+      await jellyfin.terminateSession();
+      const connection = await jellyfin.connect();
+      if (!connection.success) {
+        error = String(connection.reason);
+        return;
+      }
+
+      const auth = await jellyfin.userLogin(userName, userPassword);
+      if (!auth.success) {
+        error = String(auth.reason);
+        return;
+      }
+
+      loginValid = true;
       error = undefined;
-    } else {
-      throw auth.reason;
+    } catch (caughtError) {
+      error = caughtError instanceof Error
+        ? caughtError.message
+        : String(caughtError);
+    } finally {
+      loggingIn = false;
     }
   }
 
-  let lastKeyPress = 0;
-  function handleServerInput() {
-    lastKeyPress = Date.now();
-    setTimeout(async () => {
-      if (Date.now() - lastKeyPress > 1200) {
-        await pingServer();
-      }
-    }, 2100);
-  }
-
-  function handleLoginInput() {
-    if (!userName || !userPassword) return;
-    lastKeyPress = Date.now();
-    connectingToServer = true;
-    // setTimeout(async () => {
-    //   if (Date.now() - lastKeyPress > 900) {
-    //     await authenticate();
-    //     loading = false;
-    //   }
-    // }, 1000);
-  }
-
-  function tryLogIn() {
-    authenticate().then(() => {
-      if (jellyfin.user?.isAdmin) {
-        proceed();
-      } else {
-        goto("/adminLogin");
-      }
-    });
+  async function tryLogIn() {
+    await authenticate();
+    if (loginValid) await proceed();
   }
 
   onMount(async () => {
     await jellyfin.load();
-    if (jellyfin.baseurl) {
-      serverUrl = jellyfin.baseurl;
-      serverValid = true;
-    }
   });
 </script>
 
@@ -139,41 +91,24 @@
   <div
     class="mt-6 flex flex-col gap-6 text-lg font-medium leading-6 text-gray-500 dark:text-gray-400 mb-4 max-w-lg w-full mx-auto text-balance text-center px-2"
   >
-    <p class="">
-      Type in the web address (URL) of your Jellyfin server in the field below.
-    </p>
     <p class="text-sm">
-      If you don't know the URL, you can open your Jellyfin app, open the
-      menu/sidebar and click on "Select Server". It should display your server's
-      URL and you can easily copy it!
+      Sign in to the Jellyfin server at
+      <span class="font-mono">{jellyfin.baseurl}</span>. Your account only needs
+      access to your own music library.
     </p>
   </div>
-  <form class="form px-3" on:submit={tryLogIn}>
-    <label class="relative flex flex-col" for="serverUrl">
-      <small>Server URL</small>
-      <input
-        class="font-mono"
-        name="serverUrl"
-        type="url"
-        placeholder="https://demo.jellyfin.org"
-        bind:value={serverUrl}
-        on:keyup={handleServerInput}
-      />
-      <span class="absolute right-2 top-1/2 -translate-y-1/2 text-green-500">
-        {#if serverValid}
-          <CheckmarkIcon />
-        {:else if           serverUrl && serverUrl.length > 3 && !connectingToServer}
-          <CloseIcon red={true} />
-        {/if}
-      </span>
-    </label>
-
+  <form
+    class="form px-3"
+    onsubmit={(event) => {
+      event.preventDefault();
+      void tryLogIn();
+    }}
+  >
     <label for="username" class="relative flex flex-col">
       <small>Username</small>
       <input
         name="username"
         bind:value={userName}
-        on:keyup={handleLoginInput}
       />
     </label>
 
@@ -184,12 +119,6 @@
         name="password"
         type="password"
         bind:value={userPassword}
-        on:keyup={handleLoginInput}
-        on:keydown={(e) => {
-          if (e.key === "Enter") {
-            tryLogIn();
-          }
-        }}
       />
     </label>
   </form>
@@ -201,10 +130,9 @@
       >
         <p class="">There was an error while connecting to the server.</p>
         <p class="font-mono mx-auto">{error.toString()}</p>
-        <!-- svelte-ignore event_directive_deprecated -->
         <button
           class="self-center mt-2 text-[#00A4DC] font-semibold px-3 py-1 rounded-md bg-orange-500 text-white"
-          on:click={() => (connectionHelpOpen = true)}
+          onclick={() => (connectionHelpOpen = true)}
         >
           Help me!
         </button>
@@ -215,7 +143,7 @@
   {#if !serverValid || !loginValid || !userName || !userPassword}
     <button
       class="px-7 py-3 rounded-2xl text-[1.4rem] bg-[#00A4DC] hover:bg-[#0085B2] text-white font-semibold flex flex-row gap-4 items-center mx-auto"
-      on:click={tryLogIn}
+      onclick={() => void tryLogIn()}
     >
       <span>{loggingIn ? `Logging in...` : `Log In`}</span>
       <ForwardsArrowIcon />
@@ -223,7 +151,7 @@
   {:else}
     <button
       class="px-7 py-3 rounded-2xl text-[1.4rem] bg-[#00A4DC] hover:bg-[#0085B2] text-white font-semibold flex flex-row gap-4 items-center mx-auto"
-      on:click={() => proceed()}
+      onclick={() => void proceed()}
     >
       Continue To Rewind
     </button>
@@ -236,7 +164,6 @@
       <h3 class="text-center text-lg font-quicksand font-medium text-[#00A4DC]">
         How to Connect?
       </h3>
-      <!-- svelte-ignore event_directive_deprecated -->
     </div>
     <div class="w-full h-full overflow-x-auto p-4">
       <div class="flex flex-col items-start gap-2">

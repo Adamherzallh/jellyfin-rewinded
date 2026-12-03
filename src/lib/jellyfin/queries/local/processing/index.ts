@@ -65,6 +65,7 @@ async function waitForUi() {
 
 const execute = async (): Promise<Result<ProcessingResults>> => {
   await reset();
+  playbackReportingAvailable.set(true);
 
   const serverInfoResult = await jellyfin.pingServer();
   let serverInfo;
@@ -76,10 +77,16 @@ const execute = async (): Promise<Result<ProcessingResults>> => {
     true;
 
   const libraryResult = await getMusicLibrary();
-  if (!libraryResult.success || !libraryResult.data) {
+  if (!libraryResult.success) {
     return logAndReturn("processing", {
       success: false,
-      reason: "No libraries found",
+      reason: libraryResult.reason,
+    });
+  }
+  if (!libraryResult.data?.length) {
+    return logAndReturn("processing", {
+      success: false,
+      reason: "No music libraries are visible to the signed-in user",
     });
   }
   const musicLibraries = libraryResult.data;
@@ -262,6 +269,7 @@ const execute = async (): Promise<Result<ProcessingResults>> => {
     console.warn(`No listens to process from Playback Reporting.`);
   } else {
     processingListensProgress.setMax(listens.length);
+    let matchedListenCount = 0;
     for (let i = 0; i < listens.length; i++) {
       const rawListen = listens[i];
       await processingListensProgress.next();
@@ -278,8 +286,19 @@ const execute = async (): Promise<Result<ProcessingResults>> => {
       }
 
       updateCountersForPlaybackReportingTrack(listen, track);
+      matchedListenCount++;
 
       await waitForUi();
+    }
+
+    playbackReportingAvailable.set(matchedListenCount > 0);
+    console.info(
+      `[Playback Reporting] Matched ${matchedListenCount} of ${listens.length} listens to tracks in the music library`,
+    );
+    if (matchedListenCount === 0) {
+      console.warn(
+        "[Playback Reporting] No returned listens matched the downloaded music library; using Jellyfin-only report data.",
+      );
     }
   }
 

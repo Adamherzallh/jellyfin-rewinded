@@ -14,7 +14,8 @@
     class="flex flex-col gap-4 text-lg font-medium leading-6 text-gray-400 mt-10 w-full mx-auto text-balance text-center"
   >
     <p class="">
-      You can now import last year's Jellyfin Rewind report, if you have one.
+      Last year's saved report is loaded automatically when available. You can
+      also import a report file manually.
     </p>
     <p class="">
       This will give you more, and more reliable, statistics about your

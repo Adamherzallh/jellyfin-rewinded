@@ -3,26 +3,6 @@ import type { ListenQueryRow, Result } from "$lib/types.ts";
 export default async () =>
   (await jellyfin.queryPlaybackReporting()) as Result<ListenQueryRow[]>;
 
-export function uploadOfflinePlaybackQuery(offlinePlays: ListenQueryRow[]) {
-  return `
-  INSERT INTO PlaybackActivity
-  (DateCreated, UserId, ItemId, ItemType, ItemName, PlaybackMethod, ClientName, DeviceName, PlayDuration)
-  VALUES
-    ${
-    offlinePlays.map((play) =>
-      `( '${
-        play.DateCreated.toISOString().slice(0, 19).replace(`T`, ` `)
-      }.0000000', '${
-        play.UserId ?? jellyfin.userId
-      }', '${play.ItemId}', 'Audio', '${
-        play.ItemName.replaceAll?.(`'`, `''`)
-      })', 'OfflinePlay', '${play.ClientName?.replaceAll?.(`'`, `''`)}', '${
-        play.DeviceName.replaceAll(`'`, `''`)
-      }', ${play.PlayDuration ?? 0})`
-    ).join(`,`)
-  }
-  `;
-}
 // GROUP BY ItemId -- don't group so that we can filter out wrong durations
 // LIMIT 200
 
@@ -45,38 +25,41 @@ export async function uploadOfflinePlaybackBatched(
 }
 
 async function uploadOfflinePlayback(offlinePlays: ListenQueryRow[]) {
-  console.log(`offlinePlays:`, offlinePlays);
-  const path = `user_usage_stats/submit_custom_query?stamp=${Date.now()}`;
-  const body = { CustomQueryString: uploadOfflinePlaybackQuery(offlinePlays) };
-  const resultData = (await jellyfin.fetchData(path, body)) as Result<{
-    colums: string[]; //!!! the plugin returns the data with a typo
-    results: string[];
-    message: "";
-  }>;
-  if (!resultData.success) {
+  const response = await fetch("/api/playback-reporting/offline-import", {
+    method: "POST",
+    headers: {
+      Authorization: jellyfin.header ?? "",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ plays: offlinePlays }),
+  });
+  if (!response.ok) {
+    const result: unknown = await response.json();
+    const message = result && typeof result === "object" && "error" in result &&
+        typeof result.error === "string"
+      ? result.error
+      : `Offline playback import failed (${response.status}).`;
     console.error(
       `Error while importing offline playback to server:`,
-      resultData,
+      message,
     );
     throw new Error(
-      `Error while importing offline playback to server: ${resultData.reason}`,
+      `Error while importing offline playback to server: ${message}`,
     );
   }
 
-  if (
-    resultData.data[`message`]?.toLowerCase?.()?.includes?.(`query executed`)
-  ) {
+  const result: { message?: string } = await response.json();
+  if (result.message?.toLowerCase().includes("query executed")) {
     console.info(`Successfully imported offline playback to server`);
-    return resultData.data;
+    return result;
   } else {
     console.error(
       `Error while importing offline playback to server:`,
-      resultData.data[`message`],
+      result.message,
     );
     throw new Error(
-      `Error while importing offline playback to server: ${
-        resultData.data[`message`]
-      }`,
+      `Error while importing offline playback to server: ${result.message ??
+        "Playback Reporting did not confirm the import"}`,
     );
   }
 }

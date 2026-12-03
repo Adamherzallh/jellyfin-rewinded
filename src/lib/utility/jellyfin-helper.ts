@@ -1,6 +1,6 @@
 import { decode as decodeBlurhash } from "blurhash";
+import { dev } from "$app/env";
 import jellyfin from "../jellyfin/index.ts";
-import { checkIfOfflinePlaybackImportAvailable } from "./offlineImport.ts";
 import {
   PlaybackReportingIssueAction,
   type PlaybackReportingSetupCheckResult,
@@ -56,11 +56,15 @@ export function loadImage(
 
   if (parentItemId || type === `user`) {
     let url =
-      `${jellyfin.baseurl}/Items/${parentItemId}/Images/Primary?MaxWidth=${resolution}&MaxHeight=${resolution}`;
+      jellyfin.apiUrl(
+        `Items/${parentItemId}/Images/Primary?MaxWidth=${resolution}&MaxHeight=${resolution}`,
+      );
 
     if (type === `user`) {
       url =
-        `${jellyfin.baseurl}/Users/${parentItemId}/Images/Primary?MaxWidth=${resolution}&MaxHeight=${resolution}`;
+        jellyfin.apiUrl(
+          `Users/${parentItemId}/Images/Primary?MaxWidth=${resolution}&MaxHeight=${resolution}`,
+        );
     }
 
     if (primaryTag) {
@@ -122,13 +126,8 @@ export function loadImage(
 }
 
 export async function loadAudio(
-  element: {
-    src: string;
-    pause: () => void;
-    removeAttribute: (arg0: string) => void;
-    load: () => any;
-  },
-  audioInfo: { id: any },
+  element: HTMLAudioElement,
+  audioInfo: { id: string },
 ) {
   // check if audio element is already loaded/playing
   if (element.src) {
@@ -136,7 +135,11 @@ export async function loadAudio(
     element.removeAttribute(`src`);
   }
 
-  const params = {
+  if (!jellyfin.userId || !jellyfin.token) {
+    throw new Error("Sign in to Jellyfin before playing audio.");
+  }
+
+  const params = new URLSearchParams({
     "UserId": jellyfin.userId,
     "DeviceId": jellyfin.deviceProfile.deviceId,
     "api_key": jellyfin.token,
@@ -147,14 +150,60 @@ export async function loadAudio(
     "AudioCodec": `aac`,
     "EnableRedirection": `true`,
     "EnableRemoteMedia": `true`,
-  };
+  });
 
-  element.src = `${jellyfin.baseurl}/Audio/${audioInfo.id}/universal?${
-    Object.entries(params).map(([key, value]) => `${key}=${value}`).join(
-      `&`,
-    )
-  }`;
-  await element.load();
+  const metadataLoaded = new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      element.removeEventListener(`loadedmetadata`, onLoadedMetadata);
+      element.removeEventListener(`error`, onError);
+    };
+    const onLoadedMetadata = () => {
+      cleanup();
+      resolve();
+    };
+    const onError = () => {
+      cleanup();
+      reject(new Error(`Unable to load audio metadata.`));
+    };
+
+    element.addEventListener(`loadedmetadata`, onLoadedMetadata, {
+      once: true,
+    });
+    element.addEventListener(`error`, onError, { once: true });
+  });
+
+  element.src = `${jellyfin.apiUrl(`Audio/${encodeURIComponent(audioInfo.id)}/universal`)}?${params}`;
+  element.load();
+  await metadataLoaded;
+
+  const startTime = element.duration * 0.25;
+  if (!Number.isFinite(startTime) || startTime <= 0) {
+    throw new Error(`Unable to determine audio duration for quarter-start playback.`);
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      element.removeEventListener(`seeked`, onSeeked);
+      element.removeEventListener(`error`, onError);
+    };
+    const onSeeked = () => {
+      cleanup();
+      resolve();
+    };
+    const onError = () => {
+      cleanup();
+      reject(new Error(`Unable to seek audio to its quarter point.`));
+    };
+
+    element.addEventListener(`seeked`, onSeeked, { once: true });
+    element.addEventListener(`error`, onError, { once: true });
+    try {
+      element.currentTime = startTime;
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
+  });
 }
 
 // a "group" is something that doesn't reference a specific track, e.g. an album, artist, playlist, genre, etc.
@@ -167,19 +216,27 @@ export function loadTracksForGroup(
   switch (groupType) {
     case `artist`:
       url =
-        `${jellyfin.baseurl}/Users/${jellyfin.userId}/Items?ArtistIds=${groupId}&Filters=IsNotFolder&Recursive=true&SortBy=PlayCount&MediaTypes=Audio&Limit=20&Fields=Chapters&ExcludeLocationTypes=Virtual&EnableTotalRecordCount=false&CollapseBoxSetItems=false`;
+        jellyfin.apiUrl(
+          `Users/${jellyfin.userId}/Items?ArtistIds=${groupId}&Filters=IsNotFolder&Recursive=true&SortBy=PlayCount&MediaTypes=Audio&Limit=20&Fields=Chapters&ExcludeLocationTypes=Virtual&EnableTotalRecordCount=false&CollapseBoxSetItems=false`,
+        );
       break;
     case `album`:
       url =
-        `${jellyfin.baseurl}/Users/${jellyfin.userId}/Items?ParentId=${groupId}&Filters=IsNotFolder&Recursive=true&SortBy=PlayCount&MediaTypes=Audio&Limit=20&Fields=Chapters&ExcludeLocationTypes=Virtual&EnableTotalRecordCount=false&CollapseBoxSetItems=false`;
+        jellyfin.apiUrl(
+          `Users/${jellyfin.userId}/Items?ParentId=${groupId}&Filters=IsNotFolder&Recursive=true&SortBy=PlayCount&MediaTypes=Audio&Limit=20&Fields=Chapters&ExcludeLocationTypes=Virtual&EnableTotalRecordCount=false&CollapseBoxSetItems=false`,
+        );
       break;
     case `genre`:
       url =
-        `${jellyfin.baseurl}/Users/${jellyfin.userId}/Items?GenreIds=${groupId}&Filters=IsNotFolder&Recursive=true&SortBy=PlayCount&MediaTypes=Audio&Limit=20&Fields=Chapters&ExcludeLocationTypes=Virtual&EnableTotalRecordCount=false&CollapseBoxSetItems=false`;
+        jellyfin.apiUrl(
+          `Users/${jellyfin.userId}/Items?GenreIds=${groupId}&Filters=IsNotFolder&Recursive=true&SortBy=PlayCount&MediaTypes=Audio&Limit=20&Fields=Chapters&ExcludeLocationTypes=Virtual&EnableTotalRecordCount=false&CollapseBoxSetItems=false`,
+        );
       break;
     case `playlist`:
       url =
-        `${jellyfin.baseurl}/Users/${jellyfin.userId}/Items?ParentId=${groupId}&Filters=IsNotFolder&Recursive=true&SortBy=PlayCount&MediaTypes=Audio&Limit=20&Fields=Chapters&ExcludeLocationTypes=Virtual&EnableTotalRecordCount=false&CollapseBoxSetItems=false`;
+        jellyfin.apiUrl(
+          `Users/${jellyfin.userId}/Items?ParentId=${groupId}&Filters=IsNotFolder&Recursive=true&SortBy=PlayCount&MediaTypes=Audio&Limit=20&Fields=Chapters&ExcludeLocationTypes=Virtual&EnableTotalRecordCount=false&CollapseBoxSetItems=false`,
+        );
       break;
 
     default:
@@ -204,101 +261,16 @@ export function loadTracksForGroup(
 export async function checkIfPlaybackReportingInstalled(): Promise<
   PlaybackReportingSetupCheckResult["setup"]
 > {
-  const pluginsResponse = await fetch(
-    `${jellyfin.baseurl}/Plugins`,
-    {
-      method: `GET`,
-      headers: {
-        Authorization: jellyfin.header ?? "",
-      },
-    },
-  );
-  const pluginsJson = await pluginsResponse.json();
-  console.log(`pluginsJson:`, pluginsJson);
-
-  const playbackReportingPluginInstallation = pluginsJson.find((
-    plugin: { Name: string },
-  ) => plugin.Name === `Playback Reporting`);
-  if (!playbackReportingPluginInstallation) {
-    return {
-      installed: false,
-      restartRequired: false,
-      disabled: false,
-    };
-  }
-
-  if (playbackReportingPluginInstallation.Status === `Restart`) {
-    return {
-      installed: true,
-      version: playbackReportingPluginInstallation.Version,
-      id: playbackReportingPluginInstallation.Id,
-      restartRequired: true,
-      disabled: false,
-    };
-  }
-
-  if (playbackReportingPluginInstallation.Status === `Disabled`) {
-    return {
-      installed: true,
-      version: playbackReportingPluginInstallation.Version,
-      id: playbackReportingPluginInstallation.Id,
-      restartRequired: false,
-      disabled: true,
-    };
-  }
-
-  const playbackReportingSettingsResponse = await fetch(
-    `${jellyfin.baseurl}/System/Configuration/playback_reporting`,
-    {
-      method: `GET`,
-      headers: {
-        Authorization: jellyfin.header ?? "",
-      },
-    },
-  );
-  const playbackReportingSettingsJson = await playbackReportingSettingsResponse
-    .json();
-
-  let playbackReportingIgnoredUsersJson = [];
-  try {
-    const playbackReportingIgnoredUsersResponse = await fetch(
-      `${jellyfin.baseurl}/user_usage_stats/user_list`,
-      {
-        method: `GET`,
-        headers: {
-          Authorization: jellyfin.header ?? "",
-        },
-      },
-    );
-    playbackReportingIgnoredUsersJson =
-      await playbackReportingIgnoredUsersResponse.json();
-  } catch (err) {
-    console.warn(`Couldn't fetch playback reporting ignored users:`, err);
-  }
-
-  return {
-    installed: true,
-    version: playbackReportingPluginInstallation.Version,
-    id: playbackReportingPluginInstallation.Id,
-    restartRequired: false,
-    disabled: false,
-    settings: {
-      raw: playbackReportingSettingsJson,
-      retentionInterval: Number(playbackReportingSettingsJson.MaxDataAge),
-    },
-    ignoredUsers: playbackReportingIgnoredUsersJson.filter((
-      user: { in_list: any },
-    ) => user.in_list).map((user: { id: any; name: any }) => ({
-      id: user.id,
-      name: user.name,
-    })),
-  };
+  const setup = await requestPlaybackReportingSetup();
+  return setup.setup;
 }
 
 // requires administrator account
 export async function installPlaybackReportingPlugin() {
   const response = await fetch(
-    `${jellyfin.baseurl}/Packages/Installed/Playback%20Reporting?AssemblyGuid=5c53438191a343cb907a35aa02eb9d2c`,
+    jellyfin.apiUrl(
+      "Packages/Installed/Playback%20Reporting?AssemblyGuid=5c53438191a343cb907a35aa02eb9d2c",
+    ),
     {
       method: `POST`,
       headers: {
@@ -322,9 +294,9 @@ export async function enablePlaybackReportingPlugin(
 ) {
   // TODO change these fallback values to the ones for Jellyfin 10.11
   const response = await fetch(
-    `${jellyfin.baseurl}/Plugins/${
+    jellyfin.apiUrl(`Plugins/${
       setup?.id ?? `5c53438191a343cb907a35aa02eb9d2c`
-    }/${setup?.version ?? 16}/Enable`,
+    }/${setup?.version ?? 16}/Enable`),
     {
       method: `POST`,
       headers: {
@@ -345,7 +317,7 @@ export async function enablePlaybackReportingPlugin(
 // requires administrator account
 export async function updatePlaybackReportingSettings(settings: any) {
   const response = await fetch(
-    `${jellyfin.baseurl}/System/Configuration/playback_reporting`,
+    jellyfin.apiUrl("System/Configuration/playback_reporting"),
     {
       method: `POST`,
       headers: {
@@ -361,7 +333,7 @@ export async function updatePlaybackReportingSettings(settings: any) {
 // requires admin permissions
 export async function fetchDevices() {
   const response = await fetch(
-    `${jellyfin.baseurl}/Devices`,
+    jellyfin.apiUrl("Devices"),
     {
       method: `GET`,
       headers: {
@@ -376,7 +348,7 @@ export async function fetchDevices() {
 // requires admin permissions
 export async function shutdownServer() {
   const response = await fetch(
-    `${jellyfin.baseurl}/System/Shutdown`,
+    jellyfin.apiUrl("System/Shutdown"),
     {
       method: `POST`,
       headers: {
@@ -390,7 +362,7 @@ export async function shutdownServer() {
 // requires admin permissions
 export async function restartServer() {
   const response = await fetch(
-    `${jellyfin.baseurl}/System/Restart`,
+    jellyfin.apiUrl("System/Restart"),
     {
       method: `POST`,
       headers: {
@@ -455,49 +427,60 @@ export async function checkPlaybackReportingSetup(
     setup: undefined,
     checkAttempts: previousResult?.checkAttempts ?? 0,
   };
-  if (jellyfin.user?.isAdmin) {
-    // check if eligible for offline playback import
-    // not strictly related to playback reporting, but whatever
-    if (
-      await checkIfOfflinePlaybackImportAvailable()
-    ) {
-      result.offlineImportAvailable = true;
-    } else {
-      result.offlineImportAvailable = false;
+  try {
+    const setupResult = await requestPlaybackReportingSetup();
+    result.setup = setupResult.setup;
+    result.offlineImportAvailable = setupResult.offlinePlaybackAvailable;
+    result.issue = inspectPlaybackReportingSetup(setupResult.setup);
+    result.checked = true;
+    if (dev) {
+      console.info(`[Playback Reporting] Setup result:`, setupResult);
     }
-
-    try {
-      const playbackReportingSetup = await checkIfPlaybackReportingInstalled();
-      result.setup = playbackReportingSetup;
-      console.log(`playbackReportingSetup:`, playbackReportingSetup);
-
-      const playbackReportingIssue = inspectPlaybackReportingSetup(
-        playbackReportingSetup,
-        // nextScreen,
-      );
-      console.log(`inspection:`, playbackReportingIssue);
-
-      // state.waitingForRestart = false;
-
-      result.issue = playbackReportingIssue;
-    } catch (err) {
-      console.error(
-        `Failed to check the playback reporting setup, continuing without it: ${err?.toString()}`,
-      );
-      result.checkAttempts++;
-      if (result.checkAttempts > 5) {
-        return result;
-      } else {
-        result = await new Promise((resolve) => {
-          setTimeout(
-            async () => resolve(await checkPlaybackReportingSetup(result)),
-            5000,
-          );
-        });
-      }
+  } catch (err) {
+    console.error(
+      `Failed to check the playback reporting setup: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+    result.checkAttempts++;
+    if (result.checkAttempts <= 5) {
+      return await new Promise<PlaybackReportingSetupCheckResult>((resolve) => {
+        setTimeout(
+          async () => resolve(await checkPlaybackReportingSetup(result)),
+          5000,
+        );
+      });
     }
-  } else {
-    result.issue = PlaybackReportingIssueAction.CONFIGURED_CORRECTLY;
   }
   return result;
+}
+
+async function requestPlaybackReportingSetup(): Promise<{
+  setup: PlaybackReportingSetupCheckResult["setup"];
+  offlinePlaybackAvailable: boolean;
+}> {
+  const response = await fetch("/api/playback-reporting/setup", {
+    headers: {
+      Authorization: jellyfin.header ?? "",
+    },
+  });
+  const result: unknown = await response.json();
+  if (!response.ok) {
+    const message = result && typeof result === "object" && "error" in result &&
+        typeof result.error === "string"
+      ? result.error
+      : `Playback Reporting setup request failed (${response.status}).`;
+    throw new Error(message);
+  }
+  if (
+    !result || typeof result !== "object" || !("setup" in result) ||
+    !("offlinePlaybackAvailable" in result)
+  ) {
+    throw new Error("The server returned an invalid Playback Reporting setup.");
+  }
+
+  return {
+    setup: result.setup as PlaybackReportingSetupCheckResult["setup"],
+    offlinePlaybackAvailable: result.offlinePlaybackAvailable === true,
+  };
 }

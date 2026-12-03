@@ -3,9 +3,7 @@
   import Header from "$lib/components/Header.svelte";
   import { importOfflinePlayback } from "$lib/utility/offlineImport";
   import { uploadOfflinePlaybackBatched } from "$lib/jellyfin/queries/api/playbackReporting";
-  import jellyfin from "$lib/jellyfin/index";
   import ShareIcon from "$lib/components/icons/ShareIcon.svelte";
-  import LogoutOrInIcon from "$lib/components/icons/LogoutOrInIcon.svelte";
 
   let importingOfflinePlayback = $state(false);
   // let finampOfflineExportDialogOpen = $state(false);
@@ -37,8 +35,7 @@
     <span>How can I import my offline plays?</span>
   </button> -->
 
-  {#if jellyfin.user?.isAdmin}
-    <div class="w-full flex flex-col gap-4 items-center text-center mt-8">
+  <div class="w-full flex flex-col gap-4 items-center text-center mt-8">
       <a
         class="px-3 py-3 rounded-lg text-md border-[#00A4DC] border-2 hover:bg-[#0085B2] font-medium text-gray-200 mt-2 flex flex-row gap-2 items-center mx-auto hover:text-white"
         href="finamp://internal/playbackhistory"
@@ -127,34 +124,5 @@
           </button>
         </div>
       {/if}
-    </div>
-  {:else}
-    <div>
-      <p
-        class="flex flex-col gap-4 text-lg font-medium leading-6 text-orange-400 mt-12 w-full mx-auto text-balance text-center"
-      >
-        Importing offline playback is only available when logged in with
-        administrator access. Please log in with an admin account in addition to
-        your current account to import playback data.
-      </p>
-      <!-- svelte-ignore event_directive_deprecated -->
-      <button
-        class="px-4 py-2 rounded-xl border-2 border-red-400 hover:bg-red-500 dark:border-red-600 dark:hover:bg-red-700 font-medium mt-6 flex flex-row gap-3 items-center mx-auto text-red-500 hover:text-white"
-        on:click={async () => {
-          // await jellyfin.terminateSession();
-          goto("/adminLogin");
-          //TODO await deleteRewind()
-        }}
-      >
-        <span>Log In As Admin</span>
-        <LogoutOrInIcon />
-      </button>
-      <button
-        class="px-2 py-1 rounded-lg mt-4 text-sm border-gray-400 hover:bg-gray-300 border-2 hover:bg-[#0085B2] font-medium text-gray-200 flex flex-row gap-4 items-center mx-auto hover:text-white"
-        on:click={() => goto("/importLastYearsReport")}
-      >
-        <span>Continue without importing</span>
-      </button>
-    </div>
-  {/if}
+  </div>
 </div>

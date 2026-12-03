@@ -2,7 +2,7 @@
   import Chart from "chart.js/auto";
   import { isAccuracyDisclaimerOpen, rewindReport } from "$lib/globals";
   import { onMount } from "svelte";
-  import type { FeatureProps } from "$lib/types";
+  import { InformationSource, type FeatureProps } from "$lib/types";
   import { showAsNumber } from "$lib/utility/format";
   import Unavailable from "$lib/components/Unavailable.svelte";
   import UnavailableReasonPlaybackReporting from "$lib/components/UnavailableReasonPlaybackReporting.svelte";
@@ -10,6 +10,11 @@
 
   const { informationSource, rankingMetric, extraFeatures }: FeatureProps =
     $props();
+  const playtimeSource = $derived(
+    extraFeatures().totalPlaytimeGraph
+      ? InformationSource.PLAYBACK_REPORTING
+      : informationSource,
+  );
 
   // svelte-ignore non_reactive_update
   let unavailableOverlay: Unavailable;
@@ -188,11 +193,16 @@
       showAsNumber(
         $rewindReport.jellyfinRewindReport.generalStats
           .totalPlaybackDurationMinutes[
-            informationSource
+            playtimeSource
           ].toFixed(0),
       )
     }</span> min
   </div>
+  {#if playtimeSource !== informationSource}
+    <p class="mt-2 text-sm text-gray-400">
+      This total uses Playback Reporting data to match the monthly chart.
+    </p>
+  {/if}
 
   <div class="mt-12 w-full flex flex-col items-center gap-0.5 text-sm">
     <div>
@@ -200,7 +210,7 @@
         showAsNumber(
           $rewindReport.jellyfinRewindReport.generalStats?.[
             `totalPlays`
-          ]?.[informationSource],
+          ]?.[playtimeSource],
         )
       }</span> total streams.
     </div>

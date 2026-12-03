@@ -35,7 +35,7 @@ export function importOfflinePlayback(
         // enrich offline plays with fetched track durations
         for (const index in offlinePlaybackData) {
           offlinePlaybackData[index].PlayDuration =
-            itemDurations[offlinePlaybackData[index].ItemId];
+            itemDurations[offlinePlaybackData[index].ItemId] ?? 0;
         }
       }
 

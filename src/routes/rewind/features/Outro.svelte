@@ -1,46 +1,40 @@
 <script lang="ts">
   import type { FeatureProps } from "$lib/types";
-  import { rewindReport, year } from "$lib/globals";
+  import {
+    rewindReport,
+    rewindReportSaveError,
+    year,
+  } from "$lib/globals";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { reset } from "$lib/jellyfin/queries/local/processing/functions";
   import JellyfinRewindLogo from "$lib/components/JellyfinRewindLogo.svelte";
   import Modal from "$lib/components/Modal.svelte";
   import jellyfin from "$lib/jellyfin";
-  import DownloadIcon from "$lib/components/icons/DownloadIcon.svelte";
+  import { saveRewindReport } from "$lib/utility/rewindReportStorage";
 
   const { informationSource, rankingMetric, extraFeatures }: FeatureProps =
     $props();
 
-  let rewindReportDownloaded = $state(false);
+  let retryingSave = $state(false);
 
-  function download() {
-    const filename =
-      `jellyfin-rewind-report-${$rewindReport.jellyfinRewindReport.year}_for-${
-        jellyfin.user?.name ?? ``
-      }_${new Date().toISOString().slice(0, 10)}.json`;
-    const data = new Blob([JSON.stringify(
-      $rewindReport.jellyfinRewindReport,
-    )], {
-      type: "text/json",
-    });
-
-    const link = document.createElement("a");
-    link.download = filename;
-    link.href = window.URL.createObjectURL(data);
-    link.dataset.downloadurl = ["text/json", link.download, link.href].join(
-      ":",
-    );
-    const evt = new MouseEvent("click", {
-      view: window,
-      bubbles: true,
-      cancelable: true,
-    });
-
-    link.dispatchEvent(evt);
-    link.remove();
-
-    rewindReportDownloaded = true;
+  async function retrySave() {
+    retryingSave = true;
+    try {
+      await saveRewindReport(
+        $rewindReport.jellyfinRewindReport,
+        jellyfin.header ?? "",
+      );
+      rewindReportSaveError.set(undefined);
+    } catch (error) {
+      const message = error instanceof Error
+        ? error.message
+        : "Could not save your Rewind report on the server.";
+      console.error("Could not save the Rewind report:", error);
+      rewindReportSaveError.set(message);
+    } finally {
+      retryingSave = false;
+    }
   }
   function close(logout: boolean = false) {
     if (logout) {
@@ -79,33 +73,38 @@
       Thank you so much for checking it out, I hope you had fun and saw some
       interesting stats!
     </p>
-    <p class="">Please make sure to</p>
+    <p class="">Your report is saved automatically.</p>
   </div>
-  <!-- svelte-ignore event_directive_deprecated -->
-  <button
-    class="px-6 py-3 rounded-2xl text-[1.4rem] bg-[#00A4DC] hover:bg-[#0085B2] text-white font-semibold mt-3 flex flex-row gap-4 items-center mx-auto"
-    on:click|stopPropagation={() => {
-      download();
-    }}
-  >
-    <span class="leading-7">Download Your<br />Rewind Report</span>
-    <DownloadIcon />
-  </button>
+  {#if $rewindReportSaveError}
+    <div class="warning mt-4 mx-auto w-5/6 text-center">
+      <p>Could not save your report to the server: {$rewindReportSaveError}</p>
+      <button
+        class="px-4 py-2 mt-3 rounded-xl bg-[#00A4DC] text-white font-semibold disabled:opacity-50"
+        onclick={retrySave}
+        disabled={retryingSave}
+      >
+        {retryingSave ? "Saving..." : "Retry saving report"}
+      </button>
+    </div>
+  {:else}
+    <p class="mt-4 text-center text-sm text-gray-400">
+      Your {$rewindReport.jellyfinRewindReport.year} report is stored separately
+      and will be available for next year's Rewind.
+    </p>
+  {/if}
 
   <div
     class="flex flex-col gap-4 text-lg font-medium leading-6 text-gray-500 text-gray-400 mt-3 w-5/6 mx-auto text-center"
   >
     <p class="">
-      and <span class="font-bold text-orange-600"
-      >store it until next year</span> because it might help to show you even
-      more insights next time around!
+      and it will be used to show you more insights next year.
     </p>
     <p class="">
       We'd love to hear your feedback on <a
         class="text-[#00A4DC] hover:text-[#0085B2]"
         href="https://github.com/Chaphasilor/jellyfin-rewind/issues"
         target="_blank"
-        on:click|stopPropagation={() => {}}
+        onclick={(event) => event.stopPropagation()}
       >GitHub</a>!<br />Feel free to leave suggestions or report bugs :)
     </p>
     <p>
@@ -119,29 +118,20 @@
 
 <Modal open={closeModalOpen}>
   <h1>Thanks for checking out the {year} rewind!</h1>
-  {#if !rewindReportDownloaded}
-    <p>
-      You havent yet downloaded the rewind, so you can compare {year} to {
-        year + 1
-      }
-    </p>
-    <p>Do you want to close the rewind without saving?</p>
-    <button on:click|stopPropagation={() => download()}>
-      Stop! I want to the Download Report!
+  {#if $rewindReportSaveError}
+    <p>Your report still needs to be saved to the server.</p>
+    <button onclick={retrySave} disabled={retryingSave}>
+      {retryingSave ? "Saving..." : "Retry saving report"}
     </button>
   {:else}
-    <p>Make sure you have placed the rewind json in the right place.</p>
-    <p>If you want you can also download it again</p>
-    <button on:click|stopPropagation={() => download()}>
-      I want to be sure!
-    </button>
+    <p>Your {year} Rewind report is safely stored on the server.</p>
   {/if}
   <br>
   <br>
   <br>
-  <button on:click={() => closeModalOpen = false}>Dont Close</button>
+  <button onclick={() => closeModalOpen = false}>Dont Close</button>
   <br>
   <br>
-  <button on:click={() => close()}>Close</button>
-  <button on:click={() => close(true)}>Close & Logout</button>
+  <button onclick={() => close()}>Close</button>
+  <button onclick={() => close(true)}>Close & Logout</button>
 </Modal>

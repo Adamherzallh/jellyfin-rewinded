@@ -3,7 +3,16 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: jellyfin-rewind-2025
+    container_name: jellyfin-rewind
     ports:
-      - 80:80
+      - 3000:3000
+    environment:
+      JELLYFIN_SERVER_URL: ${JELLYFIN_SERVER_URL:-https://audio.kaufko.eu}
+      JELLYFIN_API_KEY: ${JELLYFIN_API_KEY:?Set JELLYFIN_API_KEY in your environment or .env file}
+      JELLYFIN_REWIND_DATA_DIR: /app/data/rewind-reports
+    volumes:
+      - rewind-reports:/app/data
     restart: unless-stopped
+
+volumes:
+  rewind-reports:

@@ -3,7 +3,7 @@
   import { onMount } from "svelte";
   import { showPlaying } from "$lib/utility/other";
   import type { FeatureProps } from "$lib/types";
-  import { showAsNumber } from "$lib/utility/format";
+  import { formatArtists, showAsNumber } from "$lib/utility/format";
   import { loadTracksForGroup } from "$lib/utility/jellyfin-helper";
   import CircleIcon from "$lib/components/icons/CircleIcon.svelte";
 
@@ -13,6 +13,9 @@
     extraFeatures,
     fadeToNextTrack,
   }: FeatureProps = $props();
+  let currentlyPlaying: { title: string; artists: string } | null = $state(
+    null,
+  );
 
   function stringToColor(string: string) {
     var hash = 0;
@@ -36,6 +39,10 @@
     let randomTrack = genresTracks[randomTrackId];
     console.log(`randomTrack:`, randomTrack);
 
+    currentlyPlaying = {
+      title: randomTrack.Name,
+      artists: formatArtists(randomTrack.Artists),
+    };
     fadeToNextTrack({ id: randomTrack.Id });
   }
 
@@ -151,3 +158,14 @@
   {/each}
 </ol>
 <!-- TODO add pie chart with percentages -->
+{#if currentlyPlaying}
+  <div
+    class="absolute bottom-4 left-4 right-4 z-20 mx-auto max-w-lg rounded-2xl border border-white/10 bg-black/75 px-4 py-3 text-white shadow-xl backdrop-blur-md"
+  >
+    <div class="text-xs font-semibold uppercase tracking-wider text-white/60">
+      Now playing
+    </div>
+    <div class="truncate font-semibold">{currentlyPlaying.title}</div>
+    <div class="truncate text-sm text-white/70">{currentlyPlaying.artists}</div>
+  </div>
+{/if}

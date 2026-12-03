@@ -5,15 +5,22 @@
   import {
     downloadingProgress,
     generatingProgress,
+    oldReport,
     processingListensProgress,
     processingProgress,
     processingResult,
     rewindReport,
+    rewindReportSaveError,
+    year,
   } from "$lib/globals";
   import processing from "$lib/jellyfin/queries/local/processing";
   import { processingResultToRewindReport } from "$lib/utility/convert";
   import JellyfinRewindLogo from "$lib/components/JellyfinRewindLogo.svelte";
   import jellyfin from "$lib/jellyfin";
+  import {
+    loadPreviousRewindReport,
+    saveRewindReport,
+  } from "$lib/utility/rewindReportStorage";
   import type { JellyfinResponse_SystemInfoPublic } from "$lib/types";
 
   let error: string | undefined = $state(undefined);
@@ -34,12 +41,39 @@
     processing().then(async (result) => {
       if (result.success) {
         processingResult.set(result.data);
+        if (!$oldReport) {
+          try {
+            const previousReport = await loadPreviousRewindReport(
+              year - 1,
+              jellyfin.header ?? "",
+            );
+            if (previousReport) oldReport.set(previousReport);
+          } catch (loadError) {
+            console.warn(
+              "Could not load last year's saved Rewind report:",
+              loadError,
+            );
+          }
+        }
         const conversionResult = await processingResultToRewindReport(
           $processingResult,
         );
         if (conversionResult.success) {
           rewindReport.set(conversionResult.data);
           console.log(`$rewindReport:`, $rewindReport);
+          rewindReportSaveError.set(undefined);
+          try {
+            await saveRewindReport(
+              conversionResult.data.jellyfinRewindReport,
+              jellyfin.header ?? "",
+            );
+          } catch (saveError) {
+            const message = saveError instanceof Error
+              ? saveError.message
+              : "Could not save your Rewind report on the server.";
+            console.error("Could not save the Rewind report:", saveError);
+            rewindReportSaveError.set(message);
+          }
         }
         goto("/launch");
       } else {
