@@ -38,8 +38,9 @@ docker compose up --build
 
 The GitHub Actions workflow builds and publishes `ghcr.io/kaufko/jellyfin-rewinded`
 for `linux/amd64` and `linux/arm64` when changes reach `main`, and publishes
-versioned images for matching version tags. To run the published image instead
-of building locally:
+versioned images for matching version tags. You can also start a build manually
+from the repository's **Actions → Build Docker Image → Run workflow** page. To
+run the published image instead of building locally:
 
 ```sh
 docker compose pull
