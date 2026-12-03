@@ -1,73 +1,70 @@
-![Jellyfin Rewind Banner](static/media/banner-dark.png)
+![Jellyfin Rewinded banner](static/media/banner-dark.png)
 
-# Jellyfin Rewind
+# Jellyfin Rewinded
 
-## Welcome to Jellyfin Rewind
+Jellyfin Rewinded is a single-server adaptation of [Jellyfin Rewind](https://github.com/Chaphasilor/jellyfin-rewind). It creates a year-in-review of your Jellyfin music listening, with charts and highlights from your library and playback history.
 
-<!-- > [!IMPORTANT]
-> Jellyfin Rewind 2025 **will launch on December 31st 2025** (2025-12-31)!
-> If you want to be notified when it's time to review your listening habits of this year, **subscribe to release updates** by `watch`ing this repository.
-> See you then! - Chaphasilor -->
+## Rewind vs. Rewinded
 
-### Self-hosting
+Rewinded is designed for a dedicated Jellyfin server rather than as a global, multi-server service:
 
-The app connects to the configured Jellyfin server at `https://audio.kaufko.eu`.
-Users sign in with their own Jellyfin accounts; administrator access is not
-required. The server-side app uses a private Jellyfin API key only for
-Playback Reporting plugin operations.
+| | Jellyfin Rewind | Jellyfin Rewinded |
+| --- | --- | --- |
+| Server | Connect to the Jellyfin server you choose | Each Rewinded instance is configured for one Jellyfin server and can serve its users |
+| Sign-in | Sign in to the server you selected | Use username/password or Jellyfin Quick Connect |
+| Report history | Download and keep reports yourself | Reports are saved on the server per user and year; the previous year's report loads automatically |
+| Server credentials | Connect directly from the browser | A private server-side API key is used for Playback Reporting and Quick Connect operations; it is never sent to the browser |
 
-To run with Docker Compose, create a `.env` file and set `JELLYFIN_API_KEY` to
-a Jellyfin API key, then run `docker compose up --build`.
-Keep the key private: it must only be configured as a server environment
-variable, never in a `PUBLIC_` variable or browser code. The app listens on
-port 3000 by default. Docker Compose keeps generated reports in its persistent
-`rewind-reports` volume; back up that volume if you want to preserve them.
+### Quick Connect and external authentication
 
-### Links
+Quick Connect lets you authorize Rewinded from a Jellyfin client where you are
+already signed in. If your Jellyfin sign-in uses an OIDC or SAML-based
+authentication provider, you can authenticate through that existing Jellyfin
+flow and then approve Rewinded's Quick Connect code. Rewinded does not implement
+OIDC or SAML itself; Quick Connect bridges it to the authenticated Jellyfin
+session. Quick Connect must be enabled on the Jellyfin server.
 
-### Rewind report storage
+## Self-hosting
 
-Reports are saved on the server per Jellyfin user and year. Regenerating a
-report replaces that user's report for the same year, while reports from other
-years remain separate. The previous year's saved report is loaded automatically
-to enable year-over-year comparisons. For Docker deployments, these reports are
-stored in the persistent `rewind-reports` volume. Reports contain personal
-listening data, so keep the volume private and back it up securely.
+The default server URL is `https://audio.kaufko.eu`. A self-hosted instance can
+be pointed at a different single Jellyfin server with `JELLYFIN_SERVER_URL`.
+Users sign in with their own accounts; they do not need to be Jellyfin
+administrators to access their libraries.
 
-### How does it work?
+Set `JELLYFIN_API_KEY` in the server environment, then start the app with:
 
-Glad you asked!\
-Essentially, Jellyfin Rewind loads most of the information about your music from
-your Jellyfin server, processes it on your device, aggregates some nice
-statistics, and then shows the result to you!
+```sh
+docker compose up --build
+```
 
-Your personal Jellyfin login is used for your library requests. Playback
-Reporting queries and optional offline-play imports go through the app's
-server-side API; the shared Jellyfin API key stays private on that server.
-Offline imports are associated with the signed-in Jellyfin user, and the app
-does not keep a separate user database.
+The key is required for server-side Playback Reporting and Quick Connect
+operations. Keep it private: do not put it in browser code or a `PUBLIC_`
+environment variable. The app listens on port 3000 by default.
 
-Sadly the build in statistics of Jellyfin are pretty lackluster as of now, even
-with the _Playback Reporting_ plugin, so that _a lot_ of data has to be
-processed on your device. That's why it takes a few seconds to generate your
-Rewind report.
+## Saved reports and privacy
 
-For next year, I might release a separate plugin that can use your Jellyfin
-server in order to crunch the data. This would also solve some of the connection
-problems that might happen this year. If you're interested in helping me with
-the plugin, please be sure to reach out!
+Rewinded automatically saves reports on the server, separated by Jellyfin user
+and year. Regenerating a report replaces only that user's report for that year.
+The previous year's saved report is loaded automatically for year-over-year
+comparisons.
 
-### Can I help out somehow?
+With Docker Compose, reports are stored in the persistent `rewind-reports`
+volume. Reports contain personal listening data, so keep the volume private and
+back it up securely.
 
-If you know something about web development, are a designer of some sorts, or
-have experience (or are curious about) developing Jellyfin plugins, I'd love to
-hear from you! There's so much I want to implement for next year's Jellyfin
-Rewind, and I need your help to bring all these ideas to life!
+## How it works
 
-I had many more features planned for this year, but simply didn't have the time.
-I originally planned to launch back in November, and that obviously didn't work
-out :)
+Rewinded uses your personal Jellyfin session for library access. Playback
+Reporting queries and optional offline-play imports go through the Rewinded
+server, which associates them with the signed-in user. The shared API key stays
+on the server, and Rewinded does not maintain a separate user database.
 
-Thanks to everyone who uses Jellyfin Rewind, I sincerely hope you enjoyed it as
-much as I did!\
-See you next year!!!
+Most library processing and report generation still happens in your browser.
+Jellyfin's built-in statistics and playback history have limitations, so
+installing and configuring the Playback Reporting plugin can improve the
+results.
+
+## Contributing
+
+Issues, suggestions, and contributions are welcome. Please open an issue or
+pull request in this repository.
