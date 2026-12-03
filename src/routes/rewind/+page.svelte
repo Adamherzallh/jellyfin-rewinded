@@ -1,12 +1,14 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
+  import type { PageProps } from "./$types";
   import { rewindReport } from "$lib/globals";
+  import type { RewindFeatureId } from "$lib/rewindFeatureConfig";
   import {
     type FeatureEvents,
     type FeatureProps,
     InformationSource,
   } from "$lib/types";
-  import { type Component, onMount } from "svelte";
+  import { type Component } from "svelte";
   import TotalPlaytime from "./features/TotalPlaytime.svelte";
   import TopTrack from "./features/TopTrack.svelte";
   import TopTracks from "./features/TopTracks.svelte";
@@ -28,6 +30,8 @@
   import JellyfinSourceDisclaimer from "./features/JellyfinSourceDisclaimer.svelte";
   import MuteVolumeIcon from "$lib/components/icons/MuteVolumeIcon.svelte";
   import OnVolumeIcon from "$lib/components/icons/OnVolumeIcon.svelte";
+
+  let { data }: PageProps = $props();
 
   if (!$rewindReport?.jellyfinRewindReport) {
     console.warn(`No $rewindReport found, redirecting to /welcome...`);
@@ -94,72 +98,54 @@
   });
 
   let currentFeatureIndex = $state(0);
-  let features: () => {
+  type FeatureDefinition = {
+    id: RewindFeatureId;
     component: Component<FeatureProps, FeatureEvents>;
-    skip?: boolean;
-  }[] = () => [
-    {
-      component: Intro,
-    },
-    {
-      component: JellyfinSourceDisclaimer,
-      skip: informationSource !== InformationSource.JELLYFIN,
-    },
-    {
-      component: TotalPlaytime,
-    },
-    {
-      component: TopTrack,
-    },
-    {
-      component: TopTracks,
-    },
-    {
-      component: DaysListened,
-    },
-    {
-      component: TopArtist,
-    },
-    {
-      component: TopArtists,
-    },
-    {
-      component: LibraryStats,
-    },
-    {
-      component: TopAlbum,
-    },
-    {
-      component: TopAlbums,
-    },
-    {
-      component: FeatureDelta,
-    },
-    {
-      skip: !$rewindReport?.jellyfinRewindReport?.tracks
-        ?.forgottenFavoriteTracks[informationSource]?.length,
-      component: ForgottenFavorites,
-    },
-    {
-      component: TopGenres,
-    },
-    {
-      skip: !$rewindReport?.jellyfinRewindReport?.tracks?.leastSkipped[
-        informationSource
-      ]?.length,
-      component: LeastSkipped,
-    },
-    {
-      component: MostSkipped,
-    },
-    //TODO most successive streams
-    {
-      component: Summary,
-    },
-    {
-      component: Outro,
-    },
-  ];
+    available?: boolean;
+  };
+  let features = () => {
+    const allFeatures: FeatureDefinition[] = [
+      { id: "intro", component: Intro },
+      {
+        id: "sourceDisclaimer",
+        component: JellyfinSourceDisclaimer,
+        available: informationSource === InformationSource.JELLYFIN,
+      },
+      { id: "totalPlaytime", component: TotalPlaytime },
+      { id: "topTrack", component: TopTrack },
+      { id: "topTracks", component: TopTracks },
+      { id: "daysListened", component: DaysListened },
+      { id: "topArtist", component: TopArtist },
+      { id: "topArtists", component: TopArtists },
+      { id: "libraryStats", component: LibraryStats },
+      { id: "topAlbum", component: TopAlbum },
+      { id: "topAlbums", component: TopAlbums },
+      { id: "featureDelta", component: FeatureDelta },
+      {
+        id: "forgottenFavorites",
+        component: ForgottenFavorites,
+        available: !!$rewindReport?.jellyfinRewindReport?.tracks
+          ?.forgottenFavoriteTracks[informationSource]?.length,
+      },
+      { id: "topGenres", component: TopGenres },
+      {
+        id: "leastSkippedTracks",
+        component: LeastSkipped,
+        available: !!$rewindReport?.jellyfinRewindReport?.tracks?.leastSkipped[
+          informationSource
+        ]?.length,
+      },
+      { id: "mostSkippedTracks", component: MostSkipped },
+      { id: "summary", component: Summary },
+      { id: "outro", component: Outro },
+    ];
+
+    return allFeatures
+      .filter(({ id, available = true }) =>
+        data.rewindFeatureConfig[id] && available
+      )
+      .map(({ component }) => ({ component }));
+  };
 
   let lastScrollTime = 0;
   const DEBOUNCE_DELAY = 0;
@@ -244,15 +230,7 @@
   function nextFeature() {
     const oldPage = currentFeatureIndex;
     if (currentFeatureIndex < features().length - 1) {
-      if (features()[currentFeatureIndex + 1].skip) {
-        if (currentFeatureIndex + 2 < features().length) {
-          currentFeatureIndex += 2;
-        } else {
-          // nop
-        }
-      } else {
-        currentFeatureIndex += 1;
-      }
+      currentFeatureIndex += 1;
     }
     featureInstances[currentFeatureIndex]?.onEnter?.();
     featureInstances[oldPage]?.onExit?.();
@@ -261,20 +239,14 @@
   function prevFeature() {
     const oldPage = currentFeatureIndex;
     if (currentFeatureIndex > 0) {
-      if (features()[currentFeatureIndex - 1].skip) {
-        if (currentFeatureIndex - 2 >= 0) {
-          currentFeatureIndex -= 2;
-        } else {
-          // nop
-        }
-      } else {
-        currentFeatureIndex -= 1;
-      }
+      currentFeatureIndex -= 1;
     }
     featureInstances[currentFeatureIndex]?.onEnter?.();
     featureInstances[oldPage]?.onExit?.();
     scrollToActive();
   }
+
+  const MUSIC_VOLUME = 0.5;
 
   // fade between two tracks over 1000ms
   async function fadeToNextTrack(trackInfo: { id: any }) {
@@ -306,7 +278,7 @@
 
     if (!soundMuted) {
       inactivePlayer.volume = 0;
-      activePlayer.volume = 1;
+      activePlayer.volume = MUSIC_VOLUME;
       inactivePlayer.play();
       inactivePlayer.volume = 0;
 
@@ -316,10 +288,14 @@
       const fadeDuration = 1000;
       const fadeStepsOut = Array(1 / fadePerStep)
         .fill(1)
-        .map((_, i) => Number((1 - i * fadePerStep).toFixed(2)));
+        .map((_, i) =>
+          Number(((1 - i * fadePerStep) * MUSIC_VOLUME).toFixed(2)),
+        );
       const fadeStepsIn = Array(1 / fadePerStep)
         .fill(1)
-        .map((_, i) => Number((i * fadePerStep).toFixed(2)));
+        .map((_, i) =>
+          Number((i * fadePerStep * MUSIC_VOLUME).toFixed(2)),
+        );
       fadeStepsIn.unshift(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
       const doFade = (stepIndex: number) => () => {
@@ -339,7 +315,7 @@
           }
         } catch (err) {
           console.error(`Error while fading tracks:`, err);
-          inactivePlayer.volume = 1;
+          inactivePlayer.volume = MUSIC_VOLUME;
           activePlayer.volume = 0;
           activePlayer.pause();
         }
@@ -377,14 +353,16 @@
     activePlayer.setAttribute(`data-active`, `true`);
     inactivePlayer.setAttribute(`data-active`, `false`);
 
-    player1.volume = 1;
-    player2.volume = 1;
+    player1.volume = MUSIC_VOLUME;
+    player2.volume = MUSIC_VOLUME;
 
     const fadePerStep = 0.05;
     const fadeDuration = 750;
     const fadeSteps = Array(1 / fadePerStep)
       .fill(1)
-      .map((_, i) => Number((1 - i * fadePerStep).toFixed(2)));
+      .map((_, i) =>
+        Number(((1 - i * fadePerStep) * MUSIC_VOLUME).toFixed(2)),
+      );
 
     const doFade = (stepIndex: number) => () => {
       try {
@@ -443,7 +421,7 @@
     const fadeDuration = 750;
     const fadeSteps = Array(1 / fadePerStep)
       .fill(1)
-      .map((_, i) => Number((i * fadePerStep).toFixed(2)));
+      .map((_, i) => Number((i * fadePerStep * MUSIC_VOLUME).toFixed(2)));
 
     const doFade = (stepIndex: number) => () => {
       try {
@@ -457,7 +435,7 @@
         }
       } catch (err) {
         console.error(`Error while fading tracks:`, err);
-        activePlayer.volume = 1;
+        activePlayer.volume = MUSIC_VOLUME;
       }
     };
 
@@ -509,9 +487,7 @@
 
 <div>
   {#each features() as feat, index}
-    {#if !feat.skip}
-      {@render renderFeature(index, feat.component)}
-    {/if}
+    {@render renderFeature(index, feat.component)}
   {/each}
 </div>
 

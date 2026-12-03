@@ -361,6 +361,21 @@ export async function processingResultToRewindReport(
     const genreTracks = result.tracksCache.entries.filter((
       [, trackValue],
     ) => trackValue.data.genres.find((genreId) => genreId === genre.id));
+    const playsSortedOldestToNewest = !$playbackReportingAvailable
+      ? []
+      : genreTracks.flatMap(([, trackValue]) =>
+        [...trackValue.counters.playbackReporting.listens].map((listenId) =>
+          result.listensCache.get(listenId)
+        )
+      ).filter((listen) => !!listen).map((listen) => ({
+        date: listen.dateCreated,
+        duration: listen.playDuration,
+        wasFullSkip: listen.isSkip,
+        wasPartialSkip: listen.isPartialSkip,
+        client: listen.clientName,
+        device: listen.deviceName,
+        method: listen.playbackMethod,
+      })).sort((a, b) => a.date.getTime() - b.date.getTime());
 
     return {
       id: id,
@@ -392,14 +407,12 @@ export async function processingResultToRewindReport(
           trackValue.counters.average.fullPlays > 0)
         ).length,
       },
-      //TODO add this for genres
-      plays: [],
-      //TODO add this for genres
-      lastPlayed: null,
+      plays: playsSortedOldestToNewest,
+      lastPlayed: playsSortedOldestToNewest.at(-1)?.date ?? null,
       totalPlayDuration: {
-        playbackReport: value.counters.playbackReporting.listenDuration,
-        jellyfin: value.counters.jellyfin.listenDuration,
-        average: value.counters.average.listenDuration,
+        playbackReport: value.counters.playbackReporting.listenDuration / 60,
+        jellyfin: value.counters.jellyfin.listenDuration / 60,
+        average: value.counters.average.listenDuration / 60,
       },
     };
   };
