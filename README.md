@@ -36,6 +36,12 @@ Set `JELLYFIN_API_KEY` in the server environment. To build and run locally:
 docker compose up --build
 ```
 
+Set `ORIGIN` to the exact browser-facing origin when deploying behind a reverse
+proxy or when the public URL differs from the request host seen by the app. For
+example, use `ORIGIN=http://10.10.10.32:15980` for that HTTP address, or the
+public HTTPS URL when TLS is terminated by a reverse proxy. The Docker Compose
+file passes `ORIGIN` through to SvelteKit's Node server for CSRF validation.
+
 The GitHub Actions workflow builds and publishes `ghcr.io/kaufko/jellyfin-rewinded`
 for `linux/amd64` and `linux/arm64` when changes reach `main`, and publishes
 versioned images for matching version tags. You can also start a build manually
