@@ -1,0 +1,20 @@
+{
+  "intro": true,
+  "sourceDisclaimer": true,
+  "totalPlaytime": true,
+  "topTrack": true,
+  "topTracks": true,
+  "daysListened": true,
+  "topArtist": true,
+  "topArtists": true,
+  "libraryStats": true,
+  "topAlbum": true,
+  "topAlbums": true,
+  "featureDelta": true,
+  "forgottenFavorites": true,
+  "topGenres": true,
+  "leastSkippedTracks": false,
+  "mostSkippedTracks": false,
+  "summary": true,
+  "outro": true
+}
