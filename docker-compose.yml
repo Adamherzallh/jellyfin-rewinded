@@ -13,6 +13,7 @@ services:
       JELLYFIN_API_KEY: ${JELLYFIN_API_KEY:?Set JELLYFIN_API_KEY in your environment or .env file}
       JELLYFIN_REWIND_DATA_DIR: /app/data/rewind-reports
     volumes:
+      - ./rewind-features.json:/app/rewind-features.json:ro
       - rewind-reports:/app/data
     restart: unless-stopped
     extra_hosts:

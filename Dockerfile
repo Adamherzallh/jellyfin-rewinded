@@ -15,6 +15,7 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 COPY --from=build /app/build ./build
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
+COPY --from=build /app/rewind-features.json ./rewind-features.json
 RUN mkdir -p /app/data/rewind-reports && chown -R node:node /app/data
 USER node
 EXPOSE 3000
