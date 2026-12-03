@@ -26,8 +26,7 @@ session. Quick Connect must be enabled on the Jellyfin server.
 
 ## Self-hosting
 
-The default server URL is `https://audio.kaufko.eu`. A self-hosted instance can
-be pointed at a different single Jellyfin server with `JELLYFIN_SERVER_URL`.
+A self-hosted instance can be pointed at a Jellyfin server with `JELLYFIN_SERVER_URL`.
 Users sign in with their own accounts; they do not need to be Jellyfin
 administrators to access their libraries.
 
@@ -60,11 +59,11 @@ server, which associates them with the signed-in user. The shared API key stays
 on the server, and Rewinded does not maintain a separate user database.
 
 Most library processing and report generation still happens in your browser.
-Jellyfin's built-in statistics and playback history have limitations, so
-installing and configuring the Playback Reporting plugin can improve the
+Jellyfin's built-in statistics and playback history are horrible, so
+installing and configuring the Playback Reporting plugin will improve the
 results.
 
 ## Contributing
 
-Issues, suggestions, and contributions are welcome. Please open an issue or
-pull request in this repository.
+This is an AI assisted fork, sadly I don't have much time currently.
+I do review all code that the AI writes. This fork is still heavily W.I.P.
