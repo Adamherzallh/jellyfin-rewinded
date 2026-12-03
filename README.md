@@ -26,9 +26,12 @@ session. Quick Connect must be enabled on the Jellyfin server.
 
 ## Self-hosting
 
-A self-hosted instance can be pointed at a Jellyfin server with `JELLYFIN_SERVER_URL`.
-Users sign in with their own accounts; they do not need to be Jellyfin
-administrators to access their libraries.
+A self-hosted instance can be pointed at a Jellyfin server with
+`JELLYFIN_SERVER_URL`. In the Compose file, the default is
+`http://host.docker.internal:8096`, for a Jellyfin server running directly on
+the Docker host. If Jellyfin runs elsewhere, set `JELLYFIN_SERVER_URL` to an
+address reachable from the container. Users sign in with their own accounts;
+they do not need to be Jellyfin administrators to access their libraries.
 
 Set `JELLYFIN_API_KEY` in the server environment. To build and run locally:
 
