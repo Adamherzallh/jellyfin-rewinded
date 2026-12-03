@@ -1,4 +1,0 @@
-Add support for genre tracking
-Probably removed the skipped songs
-OR instead of removing features, just have a config file (checklist basically)
-The minutes in Your Top Genres of the year make no sense
